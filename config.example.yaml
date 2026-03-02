@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────
+#  CampFinder Configuration — EXAMPLE FILE
+#  Copy this to config.yaml and fill in your details.
+# ─────────────────────────────────────────────
+
+child:
+  name: "Your Child's Full Name"
+  dob_display: "Month Day, Year"    # e.g. "April 3, 2020" — used in emails
+  dob_iso: "YYYY-MM-DD"             # e.g. "2020-04-03" — used for age calculations
+  next_school_year: "Kindergarten"  # e.g. "Kindergarten", "Grade 1", "Grade 2"
+
+search:
+  season: "Summer"                  # "Summer" or "Spring"
+  cities:
+    - "City One"                    # e.g. "Burnaby"
+    - "City Two"                    # e.g. "New Westminster"
+  year: 2026
+  camp_months: "July and August"    # Which months you're looking for (e.g. "March" for Spring)
+
+reminders:
+  to_email: "your@email.com"        # Reminder emails will be sent here
+
+sheets:
+  spreadsheet_name: "Camps 2026 — Your City"   # Name for the Google Sheet in your Drive
+
+files:
+  camps_csv: "summer_camps_2026.csv"
+  email_drafts_dir: "email_drafts"
