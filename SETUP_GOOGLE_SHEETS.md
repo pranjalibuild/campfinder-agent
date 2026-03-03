@@ -19,6 +19,7 @@ Follow these steps **once** to connect the uploader to your Google Drive.
 2. Search for **"Google Sheets API"** → click it → **Enable**
 3. Search for **"Google Drive API"** → click it → **Enable**
 4. Search for **"Gmail API"** → click it → **Enable**
+5. Search for **"Google Calendar API"** → click it → **Enable**
 
 ---
 

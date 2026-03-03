@@ -19,6 +19,8 @@ search:
 
 reminders:
   to_email: "your@email.com"        # Reminder emails will be sent here
+  registration_open_time: "08:00"   # Assumed time registration opens (used for calendar event)
+  timezone: "America/Toronto"       # Your local timezone (e.g. America/Vancouver, Europe/London)
 
 sheets:
   spreadsheet_name: "Camps 2026 — Your City"   # Name for the Google Sheet in your Drive

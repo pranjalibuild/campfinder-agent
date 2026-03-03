@@ -4,6 +4,9 @@ Checks the camps CSV for camps whose registration opens
 in exactly 48 hours or 24 hours, then sends a reminder email
 to the address configured in config.yaml via Gmail API.
 
+Also creates a non-blocking Google Calendar event on the 48h reminder
+so the registration window is visible in your calendar.
+
 Run automatically via launchd every day at 8am.
 Pass --date YYYY-MM-DD to simulate a different date (for testing).
 
@@ -16,7 +19,7 @@ import json
 import base64
 import argparse
 import yaml
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
@@ -31,6 +34,7 @@ SCOPES = [
     'https://www.googleapis.com/auth/drive',
     'https://www.googleapis.com/auth/gmail.compose',
     'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/calendar',
 ]
 
 SCRIPT_DIR       = os.path.dirname(os.path.abspath(__file__))
@@ -42,11 +46,13 @@ def load_config():
     with open(os.path.join(SCRIPT_DIR, 'config.yaml'), 'r') as f:
         return yaml.safe_load(f)
 
-cfg          = load_config()
-CSV_FILE     = os.path.join(SCRIPT_DIR, cfg['files']['camps_csv'])
-REMINDER_TO  = cfg['reminders']['to_email']
-CHILD_NAME   = cfg['child']['name']
-CHILD_DOB    = cfg['child']['dob_display']
+cfg           = load_config()
+CSV_FILE      = os.path.join(SCRIPT_DIR, cfg['files']['camps_csv'])
+REMINDER_TO   = cfg['reminders']['to_email']
+CHILD_NAME    = cfg['child']['name']
+CHILD_DOB     = cfg['child']['dob_display']
+REG_OPEN_TIME = cfg['reminders'].get('registration_open_time', '08:00')
+TIMEZONE      = cfg['reminders'].get('timezone', 'America/Toronto')
 # ────────────────────────────────────────────────────────────────────────────
 
 
@@ -134,6 +140,32 @@ def send_email(service, subject, body):
     ).execute()
 
 
+def create_calendar_event(cal_service, camp, reg_date_str):
+    """Create a non-blocking 30-min calendar event centred on registration open time."""
+    hour, minute = map(int, REG_OPEN_TIME.split(':'))
+    reg_dt   = datetime.strptime(reg_date_str, '%Y-%m-%d').replace(hour=hour, minute=minute)
+    start_dt = reg_dt - timedelta(minutes=15)
+    end_dt   = reg_dt + timedelta(minutes=15)
+
+    fmt = '%Y-%m-%dT%H:%M:%S'
+    event = {
+        'summary': f"Register: {camp['Camp_Name']}",
+        'description': (
+            f"Registration opens at {REG_OPEN_TIME}\n"
+            f"Website: {camp['Website_URL']}\n"
+            f"City: {camp['City']}\n"
+            f"Activity: {camp['Type_of_Activity']}\n"
+            f"Age range: {camp['Age_Range']}\n"
+            f"Cost: {camp['Cost_Per_Week']}"
+        ),
+        'start': {'dateTime': start_dt.strftime(fmt), 'timeZone': TIMEZONE},
+        'end':   {'dateTime': end_dt.strftime(fmt),   'timeZone': TIMEZONE},
+        'transparency': 'transparent',   # non-blocking — shows as free
+    }
+
+    cal_service.events().insert(calendarId='primary', body=event).execute()
+
+
 def main():
     parser = argparse.ArgumentParser(description='Camp registration reminder emailer')
     parser.add_argument(
@@ -188,8 +220,9 @@ def main():
     print(f"Found {len(to_remind)} reminder(s) to send.")
 
     # Authenticate
-    creds   = authenticate()
-    service = build('gmail', 'v1', credentials=creds)
+    creds       = authenticate()
+    gmail_svc   = build('gmail',    'v1', credentials=creds)
+    cal_svc     = build('calendar', 'v3', credentials=creds)
 
     sent_count = 0
     for camp, hours, log_key in to_remind:
@@ -198,12 +231,24 @@ def main():
         body    = build_email_body(camp, hours)
 
         try:
-            send_email(service, subject, body)
+            send_email(gmail_svc, subject, body)
             sent_log[log_key] = str(today)
             print(f"  ✅  Sent {hours}h reminder for: {camp['Camp_Name']}")
             sent_count += 1
         except Exception as e:
             print(f"  ❌  Failed for {camp['Camp_Name']}: {e}")
+            continue
+
+        # Create calendar event once — on the 48h reminder
+        if hours == 48:
+            cal_key = f"{camp['Camp_Name']}|{camp['Registration_Open_Date'].strip()}|cal"
+            if cal_key not in sent_log:
+                try:
+                    create_calendar_event(cal_svc, camp, camp['Registration_Open_Date'].strip())
+                    sent_log[cal_key] = str(today)
+                    print(f"  📅  Calendar event created for: {camp['Camp_Name']}")
+                except Exception as e:
+                    print(f"  ⚠️   Calendar event failed for {camp['Camp_Name']}: {e}")
 
     save_sent_log(sent_log)
     print(f"\nDone. {sent_count} reminder(s) sent.")
